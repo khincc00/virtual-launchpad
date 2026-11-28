@@ -19,12 +19,16 @@ import os
 import socket
 import sys
 import threading
+import urllib.parse
 
 PORT = int(os.environ.get("PORT", "8080"))
 MIDI_PORT_NAME = "Virtual Launchpad"
 
 # Saat dibundel PyInstaller, file web ada di folder sys._MEIPASS
 ROOT = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+
+# Folder suara yang bisa diisi user (mp3/wav/ogg), diatur oleh launcher. None = tidak dipakai.
+EXTRA_SOUNDS = None
 
 
 def open_midi():
@@ -54,6 +58,28 @@ def open_midi():
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     midi_out = None  # diisi oleh make_server
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        ".mp3": "audio/mpeg",
+        ".ogg": "audio/ogg",
+        ".wav": "audio/wav",
+    }
+
+    def translate_path(self, path):
+        clean = urllib.parse.unquote(urllib.parse.urlsplit(path).path)
+        if clean.startswith("/sounds/"):
+            # /sounds/<nama> dicari di EXTRA_SOUNDS (folder yang diisi user), lalu di folder bawaan.
+            # Hanya file di dalam dua folder itu yang boleh dikirim.
+            name = clean[len("/sounds/"):]
+            for base in (EXTRA_SOUNDS, os.path.join(ROOT, "sounds")):
+                if not base:
+                    continue
+                base = os.path.realpath(base)
+                candidate = os.path.realpath(os.path.join(base, name))
+                if os.path.isfile(candidate) and os.path.commonpath([base, candidate]) == base:
+                    return candidate
+            return os.path.join(ROOT, "sounds", "__tidak_ada__")  # menghasilkan 404
+        return super().translate_path(path)
 
     def end_headers(self):
         # Halaman di APK berjalan dari origin lain, jadi perlu CORS

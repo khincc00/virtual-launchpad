@@ -82,6 +82,13 @@ def open_window(url):
 
 def main():
     setup_log()
+
+    # Suara tambahan: taruh mp3/wav/ogg di folder ini, lalu pakai path "sounds/nama-file.mp3" di pad.
+    sounds_dir = os.environ.get("VL_SOUNDS_DIR") or os.path.join(LOG_DIR, "sounds")
+    os.makedirs(sounds_dir, exist_ok=True)
+    server.EXTRA_SOUNDS = sounds_dir
+    print(f"Folder suara: {sounds_dir}")
+
     midi_out = server.open_midi()
     try:
         httpd = server.make_server(server.PORT, midi_out)
