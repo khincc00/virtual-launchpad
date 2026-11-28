@@ -37,6 +37,30 @@ DATA_DIR = None
 PADS_MAX_BYTES = 1024 * 1024
 
 
+class SoundHub:
+    """Menyiarkan perintah putar/berhenti suara ke halaman yang dibuka di PC (lewat /events)."""
+
+    def __init__(self):
+        self.cond = threading.Condition()
+        self.seq = 0
+        self.events = []  # (nomor, data)
+
+    def publish(self, data):
+        with self.cond:
+            self.seq += 1
+            self.events.append((self.seq, data))
+            del self.events[:-50]
+            self.cond.notify_all()
+
+    def wait_after(self, last, timeout):
+        with self.cond:
+            self.cond.wait_for(lambda: self.seq > last, timeout)
+            return [(s, d) for s, d in self.events if s > last]
+
+
+HUB = SoundHub()
+
+
 def open_midi():
     """Membuka port MIDI virtual. Mengembalikan None jika python-rtmidi belum terpasang."""
     try:
@@ -142,7 +166,54 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.split("?")[0] == "/pads":
             return self.handle_get_pads()
+        if self.path.split("?")[0] == "/events":
+            return self.handle_events()
         return super().do_GET()
+
+    def handle_events(self):
+        # Aliran Server-Sent Events: halaman di PC menerima perintah suara dari HP
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        last = HUB.seq
+        try:
+            while True:
+                items = HUB.wait_after(last, 15)
+                if not items:
+                    self.wfile.write(b": ping\n\n")  # menjaga koneksi tetap hidup
+                for seq, data in items:
+                    last = seq
+                    payload = json.dumps(data, ensure_ascii=False)
+                    self.wfile.write(f"id: {seq}\ndata: {payload}\n\n".encode("utf-8"))
+                self.wfile.flush()
+        except OSError:
+            return  # halaman sudah ditutup
+
+    def handle_play(self):
+        length = int(self.headers.get("Content-Length", 0))
+        if length <= 0 or length > 64 * 1024:
+            return self.send_error(400, "Data tidak valid")
+        try:
+            data = json.loads(self.rfile.read(length))
+        except ValueError:
+            return self.send_error(400, "JSON tidak valid")
+        if not isinstance(data, dict):
+            return self.send_error(400, "Harus berupa objek")
+
+        if data.get("action") == "stop":
+            HUB.publish({"action": "stop"})
+        else:
+            src = str(data.get("src", ""))
+            if not src.startswith("sounds/") or ".." in src or "\\" in src:
+                return self.send_error(400, "Path suara tidak valid")
+            try:
+                volume = min(1.0, max(0.0, float(data.get("volume", 1))))
+            except (TypeError, ValueError):
+                volume = 1.0
+            HUB.publish({"action": "play", "src": src, "volume": volume})
+        self.send_response(204)
+        self.end_headers()
 
     def handle_get_pads(self):
         # Pad yang tersimpan di PC. 404 kalau belum pernah disimpan.
@@ -185,6 +256,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.handle_upload()
         if self.path.split("?")[0] == "/pads":
             return self.handle_save_pads()
+        if self.path.split("?")[0] == "/play":
+            return self.handle_play()
         if self.path != "/midi":
             return self.send_error(404)
 

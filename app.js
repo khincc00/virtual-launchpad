@@ -484,7 +484,27 @@
     }
   }
 
+  // Suara hanya diputar di halaman yang dibuka di PC. Dari HP, pad mengirim perintah ke PC lewat server,
+  // lalu PC yang memutar suara, jadi keluarnya dari speaker PC.
+  const isPcPage = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+
+  function sendPlayCommand(body) {
+    fetch("play", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => toast("Gagal mengirim suara ke PC", true));
+  }
+
   function playSound(a) {
+    if (!isPcPage) {
+      sendPlayCommand({ src: a.src, volume: a.volume ?? 1 });
+      return Promise.resolve();
+    }
+    return playLocal(a);
+  }
+
+  function playLocal(a) {
     const audio = new Audio(a.src);
     audio.volume = a.volume ?? 1;
     playingSounds.add(audio);
@@ -496,9 +516,25 @@
     return audio.play().catch(() => {}); // error sudah ditangani onerror
   }
 
-  $("btn-stop-sounds").addEventListener("click", () => {
+  function stopLocal() {
     playingSounds.forEach((audio) => audio.pause());
     playingSounds.clear();
+  }
+
+  // Di PC: terima perintah suara dari HP lewat server
+  if (isPcPage && "EventSource" in window) {
+    const events = new EventSource("events");
+    events.onmessage = (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (_) { return; }
+      if (msg.action === "play") playLocal(msg);
+      else if (msg.action === "stop") stopLocal();
+    };
+  }
+
+  $("btn-stop-sounds").addEventListener("click", () => {
+    stopLocal();
+    sendPlayCommand({ action: "stop" }); // hentikan juga suara yang diputar dari HP
   });
 
   // ---------- Tampilan ----------
