@@ -30,7 +30,7 @@ jobs:
             --paths "$PWD" --hidden-import rtmidi --collect-all webview `
             --add-data "index.html;." --add-data "styles.css;." --add-data "config.js;." `
             --add-data "obs.js;." --add-data "app.js;." --add-data "sounds;sounds" `
-            --distpath windows/dist --workpath windows/build --specpath windows `
+            --distpath windows/dist --workpath windows/build `
             windows/launcher.py
 
       - name: Pasang Inno Setup
