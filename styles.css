@@ -1,0 +1,321 @@
+:root {
+  --bg: #0b0f17;
+  --panel: #141a26;
+  --text: #e5e9f0;
+  --muted: #8b95a7;
+  --gap: 10px;
+  /* Diisi dari Android (status bar, navigasi). Di browser tetap 0. */
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  padding: var(--safe-top) 0 var(--safe-bottom);
+}
+
+/* ---------- Top bar ---------- */
+#topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 12px 16px;
+  background: var(--panel);
+}
+
+.brand { font-weight: 700; letter-spacing: 0.5px; }
+
+.status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 1;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #475569;
+  display: inline-block;
+}
+.dot.connecting { background: #f59e0b; }
+.dot.connected { background: #22c55e; }
+.dot.disconnected, .dot.error, .dot.auth { background: #ef4444; }
+
+.badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #1f2937;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+.badge.on { background: #dc2626; color: #fff; }
+.badge.rec.on { background: #7c3aed; }
+
+#timer { font-variant-numeric: tabular-nums; color: var(--text); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.btn {
+  padding: 8px 14px;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: #1e293b;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) { background: #273449; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+.btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.btn.primary:hover { background: #1d4ed8; }
+.btn.danger { color: #fca5a5; }
+
+.mini {
+  padding: 2px 8px;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  background: #1e293b;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.mini:disabled { opacity: 0.4; cursor: default; }
+.mini.danger { color: #fca5a5; }
+
+/* ---------- Grid ---------- */
+main {
+  flex: 1;
+  display: flex;
+  padding: 16px;
+  min-height: 0;
+  overflow-y: auto; /* grid di HP lebih tinggi dari layar, jadi bisa di-scroll */
+}
+
+#grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  gap: var(--gap);
+  align-content: start; /* jangan dipusatkan: kalau melebihi layar, bagian atas akan menabrak header */
+}
+
+.pad {
+  position: relative;
+  aspect-ratio: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 14px;
+  padding: 8px;
+  background: var(--c);
+  color: #fff;
+  opacity: 0.55;
+  cursor: pointer;
+  font: inherit;
+  transition: opacity 0.12s, transform 0.08s, box-shadow 0.12s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  user-select: none;
+}
+
+.pad:hover:not(:disabled) { opacity: 0.85; }
+.pad:active:not(:disabled) { transform: scale(0.96); }
+
+/* Pad yang sedang aktif di OBS (scene, mute, stream, rekam) */
+.pad.active {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c);
+}
+
+.pad.flash { filter: brightness(1.5); }
+
+.pad.empty {
+  background: #1a2030;
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pad .label {
+  font-weight: 700;
+  font-size: clamp(11px, 1.6vw, 16px);
+  overflow-wrap: anywhere;
+}
+
+.pad .key {
+  position: absolute;
+  top: 6px;
+  left: 9px;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.pad .midi {
+  position: absolute;
+  top: 6px;
+  right: 9px;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+@media (max-width: 640px) {
+  #grid { grid-template-columns: repeat(min(var(--cols), 4), 1fr); }
+}
+
+/* ---------- Toast ---------- */
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translate(-50%, 20px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #1e293b;
+  color: var(--text);
+  font-size: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  max-width: calc(100% - 32px);
+  z-index: 20;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.error { background: #7f1d1d; }
+
+/* ---------- Mode edit ---------- */
+body.editing .pad { outline: 2px dashed rgba(255, 255, 255, 0.35); outline-offset: 2px; }
+body.editing .pad.empty { opacity: 0.6; cursor: pointer; }
+body.editing .pad.empty:hover { background: #243047; }
+
+/* ---------- Modal ---------- */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.6);
+}
+.modal[hidden] { display: none; }
+
+.sheet {
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.sheet h3 { margin: 0; font-size: 18px; }
+.sheet h4 { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.field input,
+.field select,
+.sheet select,
+.sheet input[type="text"],
+.sheet input[type="number"],
+.io-text {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: #0f1622;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.field input[type="color"] { height: 38px; padding: 4px; }
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.action-list { display: flex; flex-direction: column; gap: 10px; }
+.action-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #263045;
+  border-radius: 10px;
+}
+.action-head { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.action-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.add-row { display: flex; gap: 8px; }
+.add-row select { flex: 1; }
+.add-row select,
+.add-row select option {
+  padding: 8px;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: #0f1622;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.sheet-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.grow { flex: 1; }
+.hint { margin: 0; font-size: 13px; color: var(--muted); }
+.form-error { min-height: 1em; font-size: 14px; color: #fca5a5; }
+.io-text { font-family: ui-monospace, monospace; font-size: 12px; resize: vertical; }
+
+/* ---------- Overlay mode (?overlay=1) untuk OBS Browser Source ---------- */
+body.overlay { background: transparent; padding: 0; }
+body.overlay #topbar,
+body.overlay #toast,
+body.overlay .modal { display: none; }
+body.overlay main { padding: 0; }
+body.overlay .pad { pointer-events: none; }

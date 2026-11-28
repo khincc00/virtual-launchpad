@@ -1,0 +1,47 @@
+name: Build Windows
+
+on:
+  workflow_dispatch:  # hanya manual, supaya exe berisi password tidak terbuat tanpa sepengetahuanmu
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Isi password OBS dari secret
+        shell: pwsh
+        env:
+          OBS_PASSWORD: ${{ secrets.OBS_PASSWORD }}
+        run: |
+          (Get-Content config.js -Raw) -replace 'password: ""', "password: `"$env:OBS_PASSWORD`"" | Set-Content config.js -Encoding UTF8
+
+      - name: Pasang PyInstaller, pywebview, dan python-rtmidi
+        run: python -m pip install --upgrade pip pyinstaller pywebview python-rtmidi
+
+      - name: Buat VirtualLaunchpad.exe
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name VirtualLaunchpad `
+            --paths "$PWD" --hidden-import rtmidi --collect-all webview `
+            --add-data "index.html;." --add-data "styles.css;." --add-data "config.js;." `
+            --add-data "obs.js;." --add-data "app.js;." --add-data "sounds;sounds" `
+            --distpath windows/dist --workpath windows/build --specpath windows `
+            windows/launcher.py
+
+      - name: Pasang Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Buat VirtualLaunchpad-Setup.exe
+        shell: pwsh
+        run: & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows\setup.iss
+
+      - name: Unggah hasil build
+        uses: actions/upload-artifact@v4
+        with:
+          name: VirtualLaunchpad-Windows
+          path: windows/dist/*.exe

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Virtual Launchpad</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">Virtual Launchpad</div>
+    <div class="status">
+      <span id="conn" class="dot"></span>
+      <span id="conn-text">Menghubungkan…</span>
+      <span id="live-badge" class="badge">OFFLINE</span>
+      <span id="rec-badge" class="badge rec">REC</span>
+      <span id="timer"></span>
+    </div>
+    <div class="actions">
+      <button id="btn-edit" class="btn" type="button">✎ Edit pad</button>
+      <button id="btn-io" class="btn" type="button">Ekspor / Impor</button>
+      <button id="btn-stop-sounds" class="btn" type="button">Stop suara</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="grid"></div>
+  </main>
+
+  <div id="modal" class="modal" hidden></div>
+  <div id="toast"></div>
+
+  <script src="config.js"></script>
+  <script src="obs.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
