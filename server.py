@@ -32,6 +32,10 @@ EXTRA_SOUNDS = None
 ALLOWED_SOUND_EXT = {".mp3", ".wav", ".ogg"}
 UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 
+# Folder data user (pads.json), diatur oleh launcher. None = pad tidak disimpan di PC.
+DATA_DIR = None
+PADS_MAX_BYTES = 1024 * 1024
+
 
 def open_midi():
     """Membuka port MIDI virtual. Mengembalikan None jika python-rtmidi belum terpasang."""
@@ -135,9 +139,52 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_GET(self):
+        if self.path.split("?")[0] == "/pads":
+            return self.handle_get_pads()
+        return super().do_GET()
+
+    def handle_get_pads(self):
+        # Pad yang tersimpan di PC. 404 kalau belum pernah disimpan.
+        path = os.path.join(DATA_DIR, "pads.json") if DATA_DIR else None
+        if not path or not os.path.isfile(path):
+            return self.send_error(404, "Belum ada pad tersimpan")
+        with open(path, "rb") as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def handle_save_pads(self):
+        if DATA_DIR is None:
+            return self.send_error(503, "Folder data belum diatur")
+        length = int(self.headers.get("Content-Length", 0))
+        if length <= 0 or length > PADS_MAX_BYTES:
+            return self.send_error(400, "Data pad tidak valid")
+        try:
+            pads = json.loads(self.rfile.read(length))
+        except ValueError:
+            return self.send_error(400, "JSON tidak valid")
+        if not isinstance(pads, list):
+            return self.send_error(400, "Harus berupa daftar pad")
+
+        os.makedirs(DATA_DIR, exist_ok=True)
+        path = os.path.join(DATA_DIR, "pads.json")
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(pads, f, ensure_ascii=False)
+        os.replace(tmp, path)  # ganti file sekaligus, supaya tidak rusak kalau mati di tengah
+        self.send_response(204)
+        self.end_headers()
+
     def do_POST(self):
         if self.path.startswith("/upload-sound"):
             return self.handle_upload()
+        if self.path.split("?")[0] == "/pads":
+            return self.handle_save_pads()
         if self.path != "/midi":
             return self.send_error(404)
 
@@ -187,6 +234,8 @@ def lan_ip():
 if __name__ == "__main__":
     if EXTRA_SOUNDS is None:
         EXTRA_SOUNDS = os.path.join(ROOT, "sounds")  # mode server.py: upload masuk ke folder sounds
+    if DATA_DIR is None:
+        DATA_DIR = ROOT  # mode server.py: pads.json disimpan di folder project
     midi_out = open_midi()
     server = make_server(PORT, midi_out)
     print(f"Launchpad di Mac:     http://localhost:{PORT}")

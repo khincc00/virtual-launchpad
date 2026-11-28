@@ -89,6 +89,10 @@ def main():
     server.EXTRA_SOUNDS = sounds_dir
     print(f"Folder suara: {sounds_dir}")
 
+    # Pad yang disimpan dari halaman (dan dibaca oleh HP) disimpan di folder ini sebagai pads.json.
+    server.DATA_DIR = os.environ.get("VL_DATA_DIR") or LOG_DIR
+    print(f"Folder data: {server.DATA_DIR}")
+
     midi_out = server.open_midi()
     try:
         httpd = server.make_server(server.PORT, midi_out)

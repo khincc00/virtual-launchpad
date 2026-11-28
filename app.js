@@ -125,6 +125,42 @@
     } catch (_) {
       toast("Gagal menyimpan pad di browser", true);
     }
+    pushPadsToServer(); // supaya HP dan PC memakai pad yang sama
+  }
+
+  // Pad disimpan di PC (pads.json) lewat server, jadi HP dan PC melihat pad yang sama.
+  async function pushPadsToServer() {
+    try {
+      const res = await fetch("pads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pads),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      toast(`Pad belum tersimpan di PC: ${err.message}`, true);
+    }
+  }
+
+  // Dipanggil sekali saat halaman dibuka. Kalau PC punya pad, pakai itu.
+  // Kalau PC belum punya pad, kirim pad lokal (hanya kalau pernah diedit di perangkat ini).
+  async function loadPadsFromServer() {
+    try {
+      const res = await fetch("pads", { cache: "no-store" });
+      if (res.status === 404) {
+        if (localStorage.getItem(STORAGE_KEY)) await pushPadsToServer();
+        return;
+      }
+      if (!res.ok) return;
+      const list = await res.json();
+      if (!Array.isArray(list)) return;
+      pads = fromList(list);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(pads)); } catch (_) {}
+      buildKeyMap();
+      renderGrid();
+    } catch (_) {
+      // server tidak bisa dihubungi (mis. dibuka dari file): tetap pakai pad lokal
+    }
   }
 
   function commitPads() {
@@ -778,5 +814,6 @@
   buildKeyMap();
   renderGrid();
   render();
+  loadPadsFromServer();
   obs.connect();
 })();
