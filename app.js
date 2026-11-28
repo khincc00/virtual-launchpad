@@ -74,7 +74,7 @@
       label: "Putar suara",
       make: () => ({ type: "sound", src: "sounds/", volume: 1 }),
       fields: [
-        { key: "src", label: "File suara (mis. sounds/airhorn.mp3)", kind: "text" },
+        { key: "src", label: "File suara", kind: "upload" },
         { key: "volume", label: "Volume (0–1)", kind: "number", step: 0.05, min: 0, max: 1 },
       ],
     },
@@ -430,6 +430,24 @@
     }
   }
 
+  // Mengunggah file suara ke server launchpad. Mengembalikan path "sounds/..." atau null kalau gagal.
+  async function uploadSound(file) {
+    try {
+      const res = await fetch("upload-sound?name=" + encodeURIComponent(file.name), {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: file,
+      });
+      if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`);
+      const data = await res.json();
+      toast(`Suara diunggah: ${data.src}`);
+      return data.src;
+    } catch (err) {
+      toast(`Upload gagal: ${err.message}`, true);
+      return null;
+    }
+  }
+
   function playSound(a) {
     const audio = new Audio(a.src);
     audio.volume = a.volume ?? 1;
@@ -560,6 +578,23 @@
 
     function fieldInput(f, a) {
       let input;
+      if (f.kind === "upload") {
+        // Pilih file dari perangkat ini, lalu diunggah ke server dan path-nya diisi otomatis
+        const pathIn = h("input", { type: "text", value: a[f.key] ?? "", placeholder: "sounds/nama-file.mp3" });
+        pathIn.addEventListener("input", () => (a[f.key] = pathIn.value));
+        const picker = h("input", { type: "file", accept: "audio/*" });
+        picker.addEventListener("change", async () => {
+          const file = picker.files && picker.files[0];
+          if (!file) return;
+          const src = await uploadSound(file);
+          if (src) {
+            a[f.key] = src;
+            pathIn.value = src;
+          }
+          picker.value = "";
+        });
+        return field(f.label, h("div", {}, pathIn, picker));
+      }
       if (f.kind === "select") {
         input = h("select", {}, ...f.options.map(([v, t]) => h("option", { value: v, text: t })));
         input.value = String(a[f.key]);

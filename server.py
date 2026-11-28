@@ -29,6 +29,8 @@ ROOT = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 
 # Folder suara yang bisa diisi user (mp3/wav/ogg), diatur oleh launcher. None = tidak dipakai.
 EXTRA_SOUNDS = None
+ALLOWED_SOUND_EXT = {".mp3", ".wav", ".ogg"}
+UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 
 
 def open_midi():
@@ -93,7 +95,49 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
+    def handle_upload(self):
+        # Menerima file suara mentah (body = isi file, ?name= = nama file) dan menyimpannya di EXTRA_SOUNDS.
+        if EXTRA_SOUNDS is None:
+            return self.send_error(503, "Folder suara belum diatur")
+
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        raw_name = (query.get("name") or [""])[0]
+        name = os.path.basename(raw_name.replace("\\", "/")).strip()
+        stem, ext = os.path.splitext(name)
+        if not stem or ext.lower() not in ALLOWED_SOUND_EXT:
+            return self.send_error(400, "Format harus mp3, wav, atau ogg")
+
+        length = int(self.headers.get("Content-Length", 0))
+        if length <= 0:
+            return self.send_error(400, "File kosong")
+        if length > UPLOAD_MAX_BYTES:
+            return self.send_error(413, "File terlalu besar (maks 25 MB)")
+
+        folder = os.path.realpath(EXTRA_SOUNDS)
+        os.makedirs(folder, exist_ok=True)
+        target = os.path.join(folder, name)
+        n = 2
+        while os.path.exists(target):  # jangan menimpa file yang sudah ada
+            target = os.path.join(folder, f"{stem}-{n}{ext}")
+            n += 1
+
+        data = self.rfile.read(length)
+        try:
+            with open(target, "wb") as f:
+                f.write(data)
+        except OSError as err:
+            return self.send_error(500, f"Gagal menyimpan: {err}")
+
+        body = json.dumps({"src": "sounds/" + os.path.basename(target)}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
+        if self.path.startswith("/upload-sound"):
+            return self.handle_upload()
         if self.path != "/midi":
             return self.send_error(404)
 
@@ -141,6 +185,8 @@ def lan_ip():
 
 
 if __name__ == "__main__":
+    if EXTRA_SOUNDS is None:
+        EXTRA_SOUNDS = os.path.join(ROOT, "sounds")  # mode server.py: upload masuk ke folder sounds
     midi_out = open_midi()
     server = make_server(PORT, midi_out)
     print(f"Launchpad di Mac:     http://localhost:{PORT}")
