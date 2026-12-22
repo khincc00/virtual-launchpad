@@ -36,6 +36,13 @@ UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 DATA_DIR = None
 PADS_MAX_BYTES = 1024 * 1024
 
+# Objek license.License, diatur oleh launcher (aplikasi Windows/Mac). None = tanpa license (mode server.py).
+LICENSE = None
+
+
+def licensed():
+    return LICENSE is None or LICENSE.active
+
 
 class SoundHub:
     """Menyiarkan perintah putar/berhenti suara ke halaman yang dibuka di PC (lewat /events)."""
@@ -163,7 +170,64 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def is_local(self):
+        # Aktivasi hanya boleh dari PC/Mac itu sendiri, bukan dari HP di Wi-Fi
+        return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+    def same_origin(self):
+        # Server mengirim CORS "*", jadi situs lain di browser bisa memanggil localhost.
+        # Endpoint license (termasuk baca clipboard) hanya untuk halaman launchpad sendiri.
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return True
+        parts = urllib.parse.urlsplit(origin)
+        port = self.server.server_address[1]
+        return parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1") and parts.port == port
+
+    def send_json(self, code, data):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_locked(self):
+        self.send_json(403, {"locked": True, "reason": "Aplikasi belum diaktifkan. Masukkan license key di PC/Mac."})
+
+    def license_info(self):
+        if LICENSE is None:
+            return {"required": False, "active": True, "local": self.is_local()}
+        return {"required": True, "local": self.is_local(), **LICENSE.info()}
+
+    def read_json_body(self, limit=16 * 1024):
+        length = int(self.headers.get("Content-Length", 0))
+        if length <= 0 or length > limit:
+            return None
+        try:
+            return json.loads(self.rfile.read(length))
+        except ValueError:
+            return None
+
+    def handle_license_post(self, route):
+        if LICENSE is None:
+            return self.send_json(404, {"reason": "License tidak dipakai"})
+        if not self.is_local() or not self.same_origin():
+            return self.send_json(403, {"reason": "Aktivasi hanya bisa dari PC/Mac yang menjalankan aplikasi."})
+        if route == "/license/paste":
+            from license import read_clipboard
+
+            return self.send_json(200, {"text": read_clipboard().strip()[:200]})
+        data = self.read_json_body()
+        if not isinstance(data, dict):
+            return self.send_json(400, {"reason": "Data tidak valid"})
+        LICENSE.activate(str(data.get("key", ""))[:100])
+        return self.send_json(200, self.license_info())
+
     def do_GET(self):
+        if self.path.split("?")[0] == "/license":
+            return self.send_json(200, self.license_info())
         if self.path.split("?")[0] == "/pads":
             return self.handle_get_pads()
         if self.path.split("?")[0] == "/events":
@@ -252,6 +316,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        route = self.path.split("?")[0]
+        if route in ("/license", "/license/paste"):
+            return self.handle_license_post(route)
+        if not licensed():
+            return self.send_locked()  # fitur utama terkunci sampai license aktif
         if self.path.startswith("/upload-sound"):
             return self.handle_upload()
         if self.path.split("?")[0] == "/pads":

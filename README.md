@@ -187,15 +187,39 @@ Array `pads` di `config.js` dimulai kosong. Isi sendiri sesuai urutan (kiri ke k
 
 ## App terpisah
 
-### App Mac (`dist/Virtual Launchpad.app`)
+### App Mac (`dist/Virtual Launchpad.app` + `VirtualLaunchpad-Mac.dmg`)
 
-Menjalankan server launchpad dan port MIDI "Virtual Launchpad" tanpa Terminal.
+Sistemnya sama dengan versi Windows (`mac/launcher.py` = `windows/launcher.py`): server launchpad, port MIDI
+"Virtual Launchpad" (port virtual, tanpa loopMIDI), dan jendela launchpad sendiri (pywebview).
 
 ```bash
-./mac/build.sh          # membuat dist/Virtual Launchpad.app
+./mac/build.sh          # membuat dist/Virtual Launchpad.app dan dist/VirtualLaunchpad-Mac.dmg
 ```
 
-Buka app-nya. Dialog akan menampilkan alamat Mac dan HP, serta status MIDI. Tombol **Stop** menghentikan server.
+`build.sh` membuat `.venv` sendiri bila belum ada, dan menolak build kalau `config.js` berisi password OBS.
+
+| | Windows | Mac |
+|---|---|---|
+| Data (pads.json) | `%LOCALAPPDATA%\VirtualLaunchpad` | `~/Library/Application Support/VirtualLaunchpad` |
+| Suara tambahan | `...\VirtualLaunchpad\sounds` | `.../VirtualLaunchpad/sounds` |
+| Log | `%LOCALAPPDATA%\VirtualLaunchpad\launcher.log` | `~/Library/Logs/VirtualLaunchpad/launcher.log` |
+| License | `%APPDATA%\Virtual Launchpad\virtuallaunchpad.license` | `~/Library/Application Support/Virtual Launchpad/virtuallaunchpad.license` |
+
+### License (Windows dan Mac)
+
+Aplikasi Windows dan Mac memakai server `https://license.khincreator.com` (slug produk `virtuallaunchpad`, kode di `license.py`).
+
+- Saat pertama dibuka muncul layar **Aktifkan Virtual Launchpad** (tombol Tempel, Aktifkan, Nanti).
+  Selama belum aktif, pad, MIDI, suara, edit pad, dan upload terkunci. Tampilan tetap bisa dilihat.
+- 1 key untuk 1 komputer. Butuh internet sekali saja; setelah itu bisa offline.
+- HP tidak bisa mengaktifkan. Kalau PC/Mac belum aktif, HP menampilkan pesan untuk mengaktifkan di PC/Mac.
+- Pindah komputer: reset key di panel admin, lalu aktivasi lagi.
+- `server.py` yang dijalankan langsung (mode developer) tidak memakai license.
+
+### Password OBS
+
+Password OBS tidak lagi perlu ditulis di `config.js`. Kalau OBS menolak password, halaman menampilkan tombol
+**Isi password OBS**. Password disimpan di perangkat itu saja (localStorage), jadi tidak ikut dibundel ke exe/DMG.
 
 ### APK Android (`android/`)
 

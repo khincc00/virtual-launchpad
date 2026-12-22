@@ -15,8 +15,10 @@
       <span id="live-badge" class="badge">OFFLINE</span>
       <span id="rec-badge" class="badge rec">REC</span>
       <span id="timer"></span>
+      <button id="btn-obs-password" class="btn small" type="button" hidden>Isi password OBS</button>
     </div>
     <div class="actions">
+      <button id="btn-license" class="btn warn" type="button" hidden>🔒 Belum aktif</button>
       <button id="btn-edit" class="btn" type="button">✎ Edit pad</button>
       <button id="btn-io" class="btn" type="button">Ekspor / Impor</button>
       <button id="btn-stop-sounds" class="btn" type="button">Stop suara</button>
@@ -28,6 +30,7 @@
   </main>
 
   <div id="modal" class="modal" hidden></div>
+  <div id="license-screen" class="license-screen" hidden></div>
   <div id="toast"></div>
 
   <script src="config.js"></script>

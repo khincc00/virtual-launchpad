@@ -7,9 +7,10 @@ dist/
 build/
 mac/build/
 mac-native/.build/
-android/
-mac-native/
-mac/
+android/local.properties
+android/.gradle/
+android/app/build/
+android/build/
 windows/build_env/
 windows/dist/
 windows/build/
@@ -17,3 +18,6 @@ windows/*.spec
 windows/virtualpad.zip
 *.zip
 .DS_Store
+
+# Folder kerja lama (berisi config.js dengan password OBS), jangan di-commit
+/Virtual Launchpad/

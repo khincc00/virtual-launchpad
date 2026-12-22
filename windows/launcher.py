@@ -19,6 +19,7 @@ if not getattr(sys, "frozen", False):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import server  # noqa: E402  (server.py ikut dibundel)
+import license  # noqa: E402  (license.py ikut dibundel)
 
 APP_TITLE = "Virtual Launchpad"
 LOG_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "VirtualLaunchpad")
@@ -92,6 +93,10 @@ def main():
     # Pad yang disimpan dari halaman (dan dibaca oleh HP) disimpan di folder ini sebagai pads.json.
     server.DATA_DIR = os.environ.get("VL_DATA_DIR") or LOG_DIR
     print(f"Folder data: {server.DATA_DIR}")
+
+    # License (license.khincreator.com): pad, MIDI, dan suara terkunci sampai key diaktifkan di halaman.
+    server.LICENSE = license.License()
+    print(f"License: {server.LICENSE.status} ({server.LICENSE.path})")
 
     midi_out = server.open_midi()
     try:

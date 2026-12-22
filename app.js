@@ -269,6 +269,7 @@
   $("btn-edit").addEventListener("click", () => setEditMode(!editMode));
 
   function setEditMode(on) {
+    if (on && !licenseActive()) return openLicenseScreen();
     editMode = on;
     document.body.classList.toggle("editing", on);
     const btn = $("btn-edit");
@@ -289,6 +290,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !modal.hidden) return closeModal();
+    if (licenseScreenOpen()) return;
     if (overlay || editMode || !modal.hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.matches && e.target.matches("input, textarea, select")) return;
     const i = keyMap[e.key.toLowerCase()];
@@ -308,9 +310,19 @@
   // Di APK, host diisi oleh MainActivity lewat window.LAUNCHPAD_HOST (lihat android/)
   const nativeHost = window.LAUNCHPAD_HOST || {};
 
+  // Password OBS diisi lewat halaman dan disimpan di perangkat ini, jadi tidak ikut dibundel di aplikasi.
+  const OBS_PASSWORD_KEY = "launchpad.obsPassword";
+  function storedObsPassword() {
+    try {
+      return localStorage.getItem(OBS_PASSWORD_KEY);
+    } catch (_) {
+      return null;
+    }
+  }
+
   const obs = new ObsClient({
     url: cfg.obs.url || nativeHost.obs || defaultObsUrl(),
-    password: cfg.obs.password,
+    password: storedObsPassword() ?? cfg.obs.password,
     onStatus: setStatus,
     onEvent: handleEvent,
   });
@@ -325,8 +337,49 @@
     };
     $("conn").className = "dot " + s;
     $("conn-text").textContent = labels[s] || s;
+    $("btn-obs-password").hidden = s !== "auth";
     if (s === "connected") refresh();
+    if (s === "auth" && !overlay && modal.hidden && !licenseScreenOpen()) openObsPassword();
   }
+
+  function setObsPassword(pw) {
+    try {
+      localStorage.setItem(OBS_PASSWORD_KEY, pw);
+    } catch (_) {}
+    obs.password = pw;
+    if (obs.ws) {
+      obs.ws.onclose = null; // jangan memicu retry dari koneksi lama
+      try {
+        obs.ws.close();
+      } catch (_) {}
+    }
+    obs.ready = false;
+    obs.connect();
+  }
+
+  function openObsPassword() {
+    const input = h("input", { type: "password", value: obs.password || "", autocomplete: "off" });
+    const save = () => {
+      setObsPassword(input.value);
+      closeModal();
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") save();
+    });
+    openModal(h("div", { class: "sheet narrow" },
+      h("h3", { text: "Password OBS WebSocket" }),
+      h("p", { class: "hint", text: "Isi password dari OBS → Tools → WebSocket Server Settings → Show Connect Info. Kosongkan jika Authentication tidak diaktifkan. Password disimpan di perangkat ini saja." }),
+      field("Password", input),
+      h("div", { class: "sheet-footer" },
+        h("span", { class: "grow" }),
+        h("button", { type: "button", class: "btn", onclick: closeModal }, "Batal"),
+        h("button", { type: "button", class: "btn primary", onclick: save }, "Simpan & sambungkan")
+      )
+    ));
+    input.focus();
+  }
+
+  $("btn-obs-password").addEventListener("click", openObsPassword);
 
   function handleEvent(type, data) {
     switch (type) {
@@ -388,6 +441,7 @@
   async function trigger(i) {
     const pad = pads[i];
     if (!pad || overlay || runningPads.has(i)) return;
+    if (!licenseActive()) return openLicenseScreen();
     if (pad.confirm && !confirm(`Jalankan "${pad.label}"?`)) return;
 
     flash(i);
@@ -846,7 +900,145 @@
     ));
   }
 
+  // ---------- License ----------
+  // Aplikasi Windows/Mac mengunci pad sampai license aktif. server.py biasa tidak memakai license.
+  let license = { required: false, active: true, local: true };
+  const licenseEl = $("license-screen");
+
+  function licenseActive() {
+    return !license.required || license.active;
+  }
+
+  function licenseScreenOpen() {
+    return !licenseEl.hidden;
+  }
+
+  async function fetchLicense() {
+    try {
+      const res = await fetch("license", { cache: "no-store" });
+      if (res.ok) license = await res.json();
+    } catch (_) {}
+    renderLicenseBanner();
+    return license;
+  }
+
+  function renderLicenseBanner() {
+    const btn = $("btn-license");
+    btn.hidden = licenseActive();
+    btn.textContent = license.status === "revoked" ? "🔒 License dicabut" : "🔒 Belum aktif";
+    document.body.classList.toggle("locked", !licenseActive());
+  }
+
+  function closeLicenseScreen() {
+    licenseEl.hidden = true;
+    licenseEl.replaceChildren();
+  }
+
+  function openLicenseScreen() {
+    if (overlay) return;
+    const msg = h("div", { class: "license-msg", text: license.message || "" });
+    let body;
+
+    if (!license.local) {
+      // Dibuka dari HP: aktivasi dilakukan di PC/Mac yang menjalankan aplikasi
+      body = [
+        h("p", { class: "license-sub", text: "Aplikasi Virtual Launchpad di PC/Mac belum diaktifkan. Masukkan license key di PC/Mac itu, lalu tekan Cek lagi." }),
+        msg,
+        h("div", { class: "license-buttons" },
+          h("button", { type: "button", class: "btn", onclick: closeLicenseScreen }, "Nanti"),
+          h("button", { type: "button", class: "btn primary", onclick: async () => {
+            await fetchLicense();
+            if (licenseActive()) {
+              closeLicenseScreen();
+              toast("License aktif");
+            } else {
+              msg.textContent = "Belum aktif.";
+            }
+          } }, "Cek lagi")
+        ),
+      ];
+    } else {
+      const input = h("input", { type: "text", class: "license-key", placeholder: "XXXX-XXXX-XXXX-XXXX",
+        spellcheck: false, autocomplete: "off", autocapitalize: "characters", maxlength: "40" });
+      const buttons = [];
+      const setBusy = (busy) => {
+        input.disabled = busy;
+        buttons.forEach((b) => (b.disabled = busy));
+        if (busy) msg.textContent = "Memeriksa license…";
+      };
+      const activate = async () => {
+        if (!input.value.trim()) {
+          msg.textContent = "Masukkan license key terlebih dahulu.";
+          return;
+        }
+        setBusy(true);
+        try {
+          const res = await fetch("license", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ key: input.value }),
+          });
+          const data = await res.json();
+          if (res.ok) license = data;
+          msg.textContent = data.message || data.reason || "";
+        } catch (err) {
+          msg.textContent = "Aplikasi tidak menjawab. Tutup lalu buka lagi Virtual Launchpad.";
+        }
+        setBusy(false);
+        renderLicenseBanner();
+        if (licenseActive()) {
+          closeLicenseScreen();
+          toast("License aktif. Terima kasih!");
+          loadPadsFromServer();
+        }
+      };
+      const paste = async () => {
+        let text = "";
+        try {
+          const res = await fetch("license/paste", { method: "POST" });
+          if (res.ok) text = (await res.json()).text || "";
+        } catch (_) {}
+        if (!text && navigator.clipboard) {
+          try {
+            text = await navigator.clipboard.readText();
+          } catch (_) {}
+        }
+        if (text) input.value = text.trim();
+        else msg.textContent = "Clipboard kosong.";
+        input.focus();
+      };
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") activate();
+      });
+      buttons.push(
+        h("button", { type: "button", class: "btn", onclick: paste }, "Tempel"),
+        h("button", { type: "button", class: "btn primary", onclick: activate }, "Aktifkan"),
+        h("button", { type: "button", class: "btn", onclick: closeLicenseScreen }, "Nanti")
+      );
+      body = [
+        h("p", { class: "license-sub", text: "Masukkan license key yang kamu terima setelah pembelian. 1 key untuk 1 komputer. Cukup sekali, setelah itu bisa dipakai offline." }),
+        input,
+        h("div", { class: "license-buttons" }, buttons),
+        msg,
+      ];
+      setTimeout(() => input.focus(), 0);
+    }
+
+    licenseEl.replaceChildren(h("div", { class: "license-card" },
+      h("div", { class: "license-icon", text: "▦" }),
+      h("h2", { text: "Aktifkan Virtual Launchpad" }),
+      ...body,
+      h("p", { class: "license-foot", text: "Selama belum aktif, pad terkunci. Tampilan tetap bisa dilihat." })
+    ));
+    licenseEl.hidden = false;
+  }
+
+  $("btn-license").addEventListener("click", openLicenseScreen);
+
   // ---------- Start ----------
+  fetchLicense().then(() => {
+    if (!licenseActive()) openLicenseScreen();
+  });
   buildKeyMap();
   renderGrid();
   render();

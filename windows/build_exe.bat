@@ -22,7 +22,7 @@ echo ==> Memasang PyInstaller, pywebview, dan python-rtmidi
 echo ==> Membuat VirtualLaunchpad.exe
 "%PY%" -m PyInstaller --noconfirm --clean --onefile --windowed --name VirtualLaunchpad ^
   --paths "%CD%" ^
-  --hidden-import rtmidi ^
+  --hidden-import rtmidi --hidden-import license ^
   --collect-all webview ^
   --add-data "index.html;." --add-data "styles.css;." --add-data "config.js;." ^
   --add-data "obs.js;." --add-data "app.js;." --add-data "sounds;sounds" ^
