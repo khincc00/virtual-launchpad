@@ -4,6 +4,9 @@
 # Jalankan dari folder project:
 #   ./mac/build.sh
 # Hasil: dist/Virtual Launchpad.app dan dist/VirtualLaunchpad-Mac.dmg
+#
+# Env: DEV_ID (default Developer ID taufiq sholikhin; kalau tidak ada di keychain -> tanda tangan ad-hoc),
+#      NOTARY_PROFILE (profil notarytool, default KHINAPPS; kosongkan untuk melewati notarisasi).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -12,6 +15,16 @@ APP_NAME="Virtual Launchpad"
 APP="dist/$APP_NAME.app"
 DMG="dist/VirtualLaunchpad-Mac.dmg"
 PY=./.venv/bin/python
+DEV_ID="${DEV_ID:-Developer ID Application: taufiq sholikhin (MYQ2H766UX)}"
+NOTARY_PROFILE="${NOTARY_PROFILE-KHINAPPS}"
+ENT="$PWD/mac/entitlements.plist"
+if security find-identity -v -p codesigning | grep -qF "$DEV_ID"; then
+  SIGN_ARGS=(--codesign-identity "$DEV_ID" --osx-entitlements-file "$ENT")
+else
+  echo "Developer ID tidak ditemukan, memakai tanda tangan ad-hoc (tanpa notarisasi)."
+  DEV_ID=""
+  SIGN_ARGS=()
+fi
 
 # Password OBS diisi pengguna di aplikasi. Jangan sampai ikut dibundel ke DMG.
 if ! grep -q 'password: ""' config.js; then
@@ -40,6 +53,7 @@ rm -rf "$APP" "dist/$APP_NAME"
   --specpath mac/build \
   --hidden-import rtmidi \
   --hidden-import license \
+  ${SIGN_ARGS[@]+"${SIGN_ARGS[@]}"} \
   --collect-all webview \
   --add-data "$PWD/index.html:." \
   --add-data "$PWD/styles.css:." \
@@ -57,8 +71,13 @@ plutil -replace CFBundleVersion -string "$VERSION" "$PLIST"
 plutil -replace LSMinimumSystemVersion -string "11.0" "$PLIST"
 plutil -replace NSLocalNetworkUsageDescription \
   -string "Virtual Launchpad membuka launchpad untuk HP di Wi-Fi yang sama." "$PLIST"
-# Info.plist diubah, jadi tanda tangan ad-hoc dibuat ulang
-codesign --force --deep --sign - "$APP"
+# Info.plist diubah, jadi segel bundle ditandatangani ulang (isi di dalamnya sudah ditandatangani PyInstaller)
+if [ -n "$DEV_ID" ]; then
+  codesign --force --options runtime --timestamp --entitlements "$ENT" --sign "$DEV_ID" "$APP"
+else
+  codesign --force --deep --sign - "$APP"
+fi
+codesign --verify --deep --strict "$APP"
 
 echo "==> Membuat $DMG"
 STAGE="$(mktemp -d)"
@@ -67,6 +86,16 @@ cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
 hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+
+if [ -n "$DEV_ID" ]; then
+  codesign --force --timestamp --sign "$DEV_ID" "$DMG"
+  if [ -n "$NOTARY_PROFILE" ]; then
+    echo "==> Notarisasi Apple (beberapa menit)"
+    xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$DMG"
+    spctl -a -t open --context context:primary-signature -v "$DMG"
+  fi
+fi
 
 echo "Selesai:"
 echo "  $APP"
